@@ -3,7 +3,7 @@
 Usage (from the repo root):
     python yolo_nas_detector/webcam_detect.py --weights models/ckpt_best.pth
 
-The checkpoint (~256 MB) is attached to the GitHub Release, not stored in git.
+The PyTorch checkpoint (~256 MB) is too large for git; the exported ONNX models in models/ need only onnx_webcam.py.
 """
 import argparse
 import torch

@@ -1,6 +1,6 @@
-# large weights go in the GitHub Release
+# the 256 MB training checkpoint is too large for git
 models/*.pth
-models/*.onnx
+models/_pre.onnx
 data/
 venv*/
 __pycache__/
