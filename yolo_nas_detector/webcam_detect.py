@@ -1,16 +1,16 @@
 """Real-time ASL letter detection from the webcam with the fine-tuned YOLO-NAS-S checkpoint.
 
 Usage (from the repo root):
-    python yolo_nas_detector/webcam_detect.py --weights models/ckpt_best.pth
+    python yolo_nas_detector/webcam_detect.py --weights models/yolo_nas_s_asl_v1.pth
 
-The PyTorch checkpoint (~256 MB) is too large for git; the exported ONNX models in models/ need only onnx_webcam.py.
+models/yolo_nas_s_asl_v1.pth holds the trained weights (training state stripped, 77 MB).
 """
 import argparse
 import torch
 from super_gradients.training import models
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--weights", default="models/ckpt_best.pth")
+parser.add_argument("--weights", default="models/yolo_nas_s_asl_v1.pth")
 args = parser.parse_args()
 
 model = models.get("yolo_nas_s", num_classes=26, checkpoint_path=args.weights)

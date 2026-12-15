@@ -81,14 +81,14 @@ python cnn_classifier/train_cnn.py              # optional retrain → smnist.h5
 python cnn_classifier/realtime_cnn_webcam.py --model models/smnist.h5
 python cnn_classifier/evaluate_cnn.py           # needs data/sign_mnist_test.csv
 
-# YOLO-NAS detector (ONNX models are in models/; the PyTorch checkpoint ckpt_best.pth is not in git, at 256 MB)
+# YOLO-NAS detector (models/ has the ONNX exports and yolo_nas_s_asl_v1.pth, the PyTorch weights without training state)
 pip install -r requirements-detector.txt
 python yolo_nas_detector/onnx_webcam.py --model models/yolo_nas_s_asl.onnx      # ONNX Runtime only
-python yolo_nas_detector/webcam_detect.py --weights models/ckpt_best.pth        # PyTorch / super-gradients
+python yolo_nas_detector/webcam_detect.py --weights models/yolo_nas_s_asl_v1.pth  # PyTorch / super-gradients
 python yolo_nas_detector/evaluate_onnx.py --model models/yolo_nas_s_asl.onnx --data <ASL-Letters-v6 folder>
 ```
 
-Training for the detector is in `notebooks/train_yolonas.ipynb` (GPU runtime; it asks for your own Roboflow API key).
+Training for the detector is in `notebooks/train_yolonas.ipynb`, and a second-round fine-tune (same model size and speed) is in `notebooks/finetune_v2_colab.ipynb`. Both need a GPU runtime and your own Roboflow API key.
 
 ## Repository layout
 
@@ -97,7 +97,7 @@ cnn_classifier/      train_cnn.py · realtime_cnn_webcam.py · evaluate_cnn.py
 yolo_nas_detector/   webcam_detect.py · onnx_webcam.py · export_onnx.py · evaluate_onnx.py · quantize_int8.py
 web_demo/            in-browser webcam demo (index.html, int8 model, ONNX Runtime Web)
 notebooks/           train_yolonas.ipynb
-models/              smnist.h5 · yolo_nas_s_asl.onnx (fp32) · yolo_nas_s_asl_int8.onnx
+models/              smnist.h5 · yolo_nas_s_asl_v1.pth (weights) · yolo_nas_s_asl.onnx (fp32) · yolo_nas_s_asl_int8.onnx
 results/             metrics JSON, confusion matrix, classification report, per-class AP
 ```
 

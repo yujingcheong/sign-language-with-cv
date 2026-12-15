@@ -1,5 +1,6 @@
 # the 256 MB training checkpoint is too large for git
 models/*.pth
+!models/yolo_nas_s_asl_v1.pth
 models/_pre.onnx
 data/
 venv*/
