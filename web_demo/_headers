@@ -7,3 +7,6 @@
   Cache-Control: public, max-age=604800
 /vendor/*
   Cache-Control: public, max-age=604800
+/og-image.jpg
+  Cross-Origin-Resource-Policy: cross-origin
+  Cache-Control: public, max-age=86400
