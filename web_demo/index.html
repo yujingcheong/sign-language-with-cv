@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASL Letter Detection — live demo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%233ddc84%27/%3E%3Ctext x=%2716%27 y=%2723%27 font-size=%2719%27 font-family=%27Arial%27 font-weight=%27700%27 text-anchor=%27middle%27 fill=%27%2306210f%27%3EA%3C/text%3E%3C/svg%3E">
+<meta name="description" content="Real-time American Sign Language letter detection in the browser with a fine-tuned YOLO-NAS-S model. Runs fully on your device.">
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #262b36; --text: #e8eaf0; --muted: #9aa3b5;
+    --accent: #3ddc84; --accent-ink: #06210f; --warn: #ffb020;
+    --mono: ui-monospace, "SF Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header, main, footer { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+  header { padding-top: 28px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0; }
+  .sub a, footer a { color: var(--accent); text-decoration: none; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+  .badge { font: 12px var(--mono); color: var(--muted); border: 1px solid var(--line);
+           border-radius: 999px; padding: 3px 10px; }
+  .badge b { color: var(--text); font-weight: 600; }
+
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; margin-top: 22px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+
+  .stage { position: relative; background: #000; border: 1px solid var(--line); border-radius: 14px;
+           overflow: hidden; aspect-ratio: 4 / 3; display: grid; place-items: center; }
+  .stage video, .stage img.still { width: 100%; height: 100%; object-fit: contain; display: none; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .mirror { transform: scaleX(-1); }
+  .placeholder { text-align: center; color: var(--muted); padding: 24px; }
+  .placeholder p { margin: 6px 0 16px; }
+
+  button { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--panel);
+           color: var(--text); padding: 9px 14px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: #3a4152; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  .controls { margin-top: 12px; justify-content: space-between; }
+  .status { font: 12px var(--mono); color: var(--muted); }
+  .progress { width: 220px; height: 6px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 10px auto 0; }
+  .progress > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s; }
+
+  aside { display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .letter { font-size: 96px; line-height: 1; font-weight: 700; text-align: center; min-height: 96px; }
+  .conf { text-align: center; color: var(--muted); font: 13px var(--mono); margin-top: 6px; min-height: 1.5em; }
+  .hold { height: 4px; background: var(--line); border-radius: 99px; overflow: hidden; margin-top: 10px; }
+  .hold > i { display: block; height: 100%; width: 0; background: var(--accent); }
+  .word { font: 28px/1.2 var(--mono); letter-spacing: .12em; min-height: 40px; word-break: break-all; }
+  .word .caret { display: inline-block; width: 2px; height: 26px; background: var(--accent); vertical-align: -3px; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .word-actions { margin-top: 10px; }
+  .word-actions button { padding: 6px 10px; font-size: 13px; }
+  label.toggle { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; cursor: pointer; }
+
+  .samples { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .samples button { padding: 0; border-radius: 8px; overflow: hidden; aspect-ratio: 1; position: relative; }
+  .samples img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .samples span { position: absolute; left: 4px; bottom: 3px; font: 600 12px var(--mono); color: #fff; text-shadow: 0 1px 2px #000; }
+  .note { color: var(--muted); font-size: 13px; margin: 0; }
+  .ref { width: 100%; border-radius: 8px; display: block; }
+
+  footer { color: var(--muted); font-size: 13px; padding: 28px 20px 40px; }
+  .err { color: var(--warn); }
+</style>
+</head>
+<body>
+<header>
+  <h1>ASL letter detection, live in your browser</h1>
+  <p class="sub">A YOLO-NAS-S detector fine-tuned on 26 American Sign Language letters, running on your own device with ONNX Runtime Web. Video never leaves your computer.
+    · <a href="https://github.com/yujingcheong/sign-language-with-cv">Code &amp; results on GitHub</a></p>
+  <div class="badges">
+    <span class="badge">test mAP@0.5 <b>0.86</b></span>
+    <span class="badge">26 letters A–Z</span>
+    <span class="badge">int8 model <b>12.7 MB</b></span>
+    <span class="badge" id="backend">runtime: loading…</span>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="stage" id="stage">
+      <div class="placeholder" id="placeholder">
+        <strong>Show a letter to your webcam</strong>
+        <p>Hold your hand about an arm's length away, palm toward the camera, in good light.</p>
+        <button class="primary" id="startBtn" disabled>Loading model…</button>
+        <div class="progress"><i id="bar"></i></div>
+      </div>
+      <video id="video" playsinline muted></video>
+      <img class="still" id="still" alt="Sample photo">
+      <canvas id="overlay"></canvas>
+    </div>
+    <div class="row controls">
+      <div class="row">
+        <button id="camBtn" disabled>Start camera</button>
+        <label class="toggle"><input type="checkbox" id="mirror" checked> Mirror view</label>
+      </div>
+      <span class="status" id="status">—</span>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Detected letter</h2>
+      <div class="letter" id="letter">·</div>
+      <div class="conf" id="conf"></div>
+      <div class="hold" title="Hold steady to add the letter to the word"><i id="hold"></i></div>
+    </div>
+    <div class="card">
+      <h2>Spell a word</h2>
+      <div class="word" id="word"><span class="caret"></span></div>
+      <div class="row word-actions">
+        <button id="spaceBtn">Space</button>
+        <button id="backBtn">⌫ Back</button>
+        <button id="clearBtn">Clear</button>
+      </div>
+      <p class="note" style="margin-top:10px">Hold a letter steady for about a second to type it.</p>
+    </div>
+    <div class="card">
+      <h2>No webcam? Try a test photo</h2>
+      <div class="samples" id="samples"></div>
+      <p class="note" style="margin-top:8px">Held-out test images the model never saw in training.</p>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  Model: YOLO-NAS-S (super-gradients, Deci AI) fine-tuned on the public-domain <em>American Sign Language Letters</em> dataset (Roboflow Universe, David Lee) and quantized to int8.
+  J and Z involve motion, so they're detected from a single static pose. Accuracy drops with cluttered backgrounds, poor lighting and hands very close to or far from the camera.
+  · Built by Cheong Yu Jing · <a href="https://github.com/yujingcheong/sign-language-with-cv">GitHub</a>
+</footer>
+
+<script src="vendor/ort.wasm.min.js"></script>
+<script>
+(() => {
+  const SIZE = 640, PAD = 114, LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+  const CONF = 0.45, IOU = 0.5;
+  const HOLD_MS = 1000, HOLD_MIN_FRAMES = 2;   // hold a letter ~1 s (and at least 2 frames) to type it
+  const SAMPLES = ["A", "B", "C", "D", "G", "H", "K", "O"];
+
+  const $ = id => document.getElementById(id);
+  const video = $("video"), still = $("still"), overlay = $("overlay"), octx = overlay.getContext("2d");
+  const work = document.createElement("canvas"); work.width = work.height = SIZE;
+  const wctx = work.getContext("2d", { willReadFrequently: true });
+  const input = new Float32Array(3 * SIZE * SIZE);
+
+  let session, stream = null, running = false, busy = false, mode = "idle";
+  let held = { letter: null, n: 0, t0: 0, typed: false }, word = "";
+
+  // ---------- runtime ----------
+  ort.env.wasm.wasmPaths = new URL("vendor/", location.href).href;
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+
+  async function fetchWithProgress(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`model download failed (${res.status})`);
+    const total = +res.headers.get("content-length") || 12702184;
+    const reader = res.body.getReader(); const chunks = []; let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      chunks.push(value); got += value.length; $("bar").style.width = Math.min(100, got / total * 100) + "%";
+    }
+    const buf = new Uint8Array(got); let o = 0; for (const c of chunks) { buf.set(c, o); o += c.length; }
+    return buf;
+  }
+
+  async function init() {
+    try {
+      const bytes = await fetchWithProgress("model.onnx");
+      session = await ort.InferenceSession.create(bytes, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
+      $("backend").innerHTML = `runtime: <b>WASM${ort.env.wasm.numThreads > 1 ? " ×" + ort.env.wasm.numThreads + " threads" : ""}</b>`;
+      $("startBtn").disabled = false; $("startBtn").textContent = "Start camera"; $("camBtn").disabled = false;
+      $("status").textContent = "model ready";
+      window.__ready = true;
+    } catch (e) {
+      $("startBtn").textContent = "Couldn't load model"; $("status").innerHTML = `<span class="err">${e.message}</span>`;
+      console.error(e);
+    }
+  }
+
+  // ---------- pre / post-processing (matches the Python pipeline) ----------
+  function preprocess(src, w, h) {
+    const r = SIZE / Math.max(w, h);
+    wctx.fillStyle = `rgb(${PAD},${PAD},${PAD})`; wctx.fillRect(0, 0, SIZE, SIZE);
+    wctx.drawImage(src, 0, 0, Math.round(w * r), Math.round(h * r));      // top-left letterbox
+    const px = wctx.getImageData(0, 0, SIZE, SIZE).data, n = SIZE * SIZE;
+    for (let i = 0; i < n; i++) {                                         // raw 0-255, BGR planes
+      input[i] = px[i * 4 + 2]; input[n + i] = px[i * 4 + 1]; input[2 * n + i] = px[i * 4];
+    }
+    return r;
+  }
+
+  function iou(a, b) {
+    const ix = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0]));
+    const iy = Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    const inter = ix * iy, u = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter;
+    return u > 0 ? inter / u : 0;
+  }
+
+  function decode(boxes, scores, r) {
+    const nc = LETTERS.length, n = scores.length / nc, cand = [];
+    for (let i = 0; i < n; i++) {
+      let best = 0, c = 0;
+      for (let k = 0; k < nc; k++) { const s = scores[i * nc + k]; if (s > best) { best = s; c = k; } }
+      if (best > CONF) cand.push({ s: best, c, b: [boxes[i*4] / r, boxes[i*4+1] / r, boxes[i*4+2] / r, boxes[i*4+3] / r] });
+    }
+    cand.sort((a, b) => b.s - a.s);
+    const keep = [];
+    for (const d of cand) if (keep.every(k => iou(k.b, d.b) < IOU)) keep.push(d);
+    return keep.slice(0, 5);
+  }
+
+  async function detect(src, w, h) {
+    const r = preprocess(src, w, h);
+    const t0 = performance.now();
+    const feeds = { [session.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, SIZE, SIZE]) };
+    const out = await session.run(feeds);
+    const ms = performance.now() - t0;
+    const [bName, sName] = session.outputNames;
+    return { dets: decode(out[bName].data, out[sName].data, r), ms };
+  }
+
+  // ---------- drawing ----------
+  function draw(dets, w, h, mirrored) {
+    const cw = overlay.clientWidth, ch = overlay.clientHeight, dpr = devicePixelRatio || 1;
+    overlay.width = cw * dpr; overlay.height = ch * dpr; octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    octx.clearRect(0, 0, cw, ch);
+    const s = Math.min(cw / w, ch / h), ox = (cw - w * s) / 2, oy = (ch - h * s) / 2;
+    dets.forEach((d, i) => {
+      let [x1, y1, x2, y2] = d.b;
+      if (mirrored) [x1, x2] = [w - x2, w - x1];
+      const X = ox + x1 * s, Y = oy + y1 * s, W = (x2 - x1) * s, H = (y2 - y1) * s;
+      const col = i === 0 ? "#3ddc84" : "rgba(255,255,255,.5)";
+      octx.lineWidth = i === 0 ? 3 : 1.5; octx.strokeStyle = col; octx.strokeRect(X, Y, W, H);
+      const label = `${LETTERS[d.c]}  ${(d.s * 100).toFixed(0)}%`;
+      octx.font = "600 16px ui-monospace, Consolas, monospace";
+      const tw = octx.measureText(label).width + 12;
+      octx.fillStyle = col; octx.fillRect(X, Math.max(0, Y - 24), tw, 24);
+      octx.fillStyle = i === 0 ? "#06210f" : "#000"; octx.fillText(label, X + 6, Math.max(17, Y - 7));
+    });
+  }
+
+  function showTop(dets) {
+    const top = dets[0];
+    $("letter").textContent = top ? LETTERS[top.c] : "·";
+    $("conf").textContent = top ? `${(top.s * 100).toFixed(0)}% confidence` : "no hand detected";
+    return top ? LETTERS[top.c] : null;
+  }
+
+  // ---------- spelling ----------
+  function renderWord() { $("word").innerHTML = word.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/ /g, "&nbsp;") + '<span class="caret"></span>'; }
+  function updateHold(letter) {
+    const now = performance.now();
+    if (letter && letter === held.letter) held.n++; else held = { letter, n: letter ? 1 : 0, t0: now, typed: false };
+    const frac = letter ? Math.min(1, (now - held.t0) / HOLD_MS) : 0;
+    if (letter && !held.typed && frac >= 1 && held.n >= HOLD_MIN_FRAMES) { word += letter; held.typed = true; renderWord(); }
+    $("hold").style.width = (held.typed ? 100 : frac * 100) + "%";
+  }
+  $("spaceBtn").onclick = () => { word += " "; renderWord(); };
+  $("backBtn").onclick = () => { word = word.slice(0, -1); renderWord(); };
+  $("clearBtn").onclick = () => { word = ""; renderWord(); };
+
+  // ---------- webcam ----------
+  async function loop() {
+    if (!running) return;
+    if (!busy && video.readyState >= 2) {
+      busy = true;
+      try {
+        const { dets, ms } = await detect(video, video.videoWidth, video.videoHeight);
+        if (running) {
+          draw(dets, video.videoWidth, video.videoHeight, $("mirror").checked);
+          updateHold(showTop(dets));
+          $("status").textContent = `${ms.toFixed(0)} ms / frame · ${(1000 / ms).toFixed(1)} fps`;
+        }
+      } catch (e) { console.error(e); $("status").innerHTML = `<span class="err">${e.message}</span>`; }
+      busy = false;
+    }
+    requestAnimationFrame(loop);
+  }
+
+  async function startCamera() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }, audio: false });
+    } catch (e) {
+      $("status").innerHTML = `<span class="err">Camera blocked or unavailable: ${e.name}. You can still try the test photos.</span>`; return;
+    }
+    mode = "camera"; video.srcObject = stream; await video.play();
+    still.style.display = "none"; $("placeholder").style.display = "none"; video.style.display = "block";
+    video.classList.toggle("mirror", $("mirror").checked);
+    $("camBtn").textContent = "Stop camera"; running = true; loop();
+  }
+
+  function stopCamera() {
+    running = false; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
+    video.style.display = "none"; $("camBtn").textContent = "Start camera"; octx.clearRect(0, 0, overlay.width, overlay.height);
+    if (mode === "camera") { $("placeholder").style.display = ""; $("startBtn").textContent = "Start camera"; }
+    mode = "idle"; $("status").textContent = "camera stopped";
+  }
+
+  $("startBtn").onclick = startCamera;
+  $("camBtn").onclick = () => (running ? stopCamera() : startCamera());
+  $("mirror").onchange = () => { video.classList.toggle("mirror", $("mirror").checked); };
+
+  // ---------- sample photos ----------
+  async function runSample(name) {
+    if (!session) return;
+    if (running) stopCamera();
+    mode = "photo";
+    await new Promise((ok, bad) => { still.onload = ok; still.onerror = bad; still.src = `samples/${name}.jpg`; });
+    $("placeholder").style.display = "none"; video.style.display = "none"; still.style.display = "block";
+    const { dets, ms } = await detect(still, still.naturalWidth, still.naturalHeight);
+    draw(dets, still.naturalWidth, still.naturalHeight, false);
+    held = { letter: null, n: 0, t0: 0, typed: false }; $("hold").style.width = "0";
+    const top = showTop(dets);
+    $("status").textContent = `${ms.toFixed(0)} ms · true letter: ${name}${top ? (top === name ? " ✓" : " ✗") : ""}`;
+    window.__last = { name, top, score: dets[0] ? dets[0].s : 0, box: dets[0] ? dets[0].b : null };
+  }
+  window.runSample = runSample;
+  for (const s of SAMPLES) {
+    const b = document.createElement("button"); b.title = `Test photo of the letter ${s}`;
+    b.innerHTML = `<img src="samples/${s}.jpg" alt="${s}" loading="lazy"><span>${s}</span>`;
+    b.onclick = () => runSample(s); $("samples").appendChild(b);
+  }
+
+  window.addEventListener("resize", () => { if (mode !== "idle") octx.clearRect(0, 0, overlay.width, overlay.height); });
+  renderWord(); init();
+})();
+</script>
+</body>
+</html>

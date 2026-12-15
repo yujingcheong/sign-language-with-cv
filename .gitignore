@@ -1,0 +1,9 @@
+# large weights go in the GitHub Release
+models/*.pth
+models/*.onnx
+data/
+venv*/
+__pycache__/
+.ipynb_checkpoints/
+.idea/
+*.env

@@ -1,0 +1,5 @@
+# Netlify: serve the in-browser demo
+[build]
+  base = "/"
+  publish = "web_demo"
+  command = ""

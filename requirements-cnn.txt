@@ -1,0 +1,9 @@
+# CNN classifier (Sign MNIST) + MediaPipe webcam demo
+tensorflow==2.17.0
+numpy<2
+pandas
+scikit-learn
+matplotlib
+seaborn
+opencv-python==4.10.0.84
+mediapipe==0.10.14   # newer releases drop mp.solutions.hands

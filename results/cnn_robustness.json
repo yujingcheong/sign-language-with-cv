@@ -1,0 +1,7 @@
+{
+ "clean_test_set": 1.0,
+ "shift_3px": 0.972,
+ "rotate_15deg": 0.9816,
+ "gaussian_noise_sigma_0.1": 0.3129,
+ "note": "Median top-1 confidence on pure random-noise images was 1.0 (overconfident on out-of-distribution input)."
+}

@@ -1,0 +1,33 @@
+{
+ "test_images": 7172,
+ "classes": 24,
+ "accuracy": 1.0,
+ "macro_f1": 1.0,
+ "params": 264049,
+ "model_mb": 3.24,
+ "batch_ms_per_img": 0.367,
+ "single_img_ms_cpu": 10.13,
+ "worst": [
+  [
+   "A",
+   1.0
+  ],
+  [
+   "B",
+   1.0
+  ],
+  [
+   "C",
+   1.0
+  ],
+  [
+   "D",
+   1.0
+  ],
+  [
+   "E",
+   1.0
+  ]
+ ],
+ "top_confusions": []
+}

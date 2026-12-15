@@ -1,0 +1,9 @@
+# YOLO-NAS detector
+# Training / PyTorch webcam demo (Python 3.8–3.10)
+super-gradients==3.7.1
+# Lightweight ONNX inference + evaluation (any recent Python)
+onnxruntime
+opencv-python==4.10.0.84
+numpy
+pycocotools
+matplotlib
