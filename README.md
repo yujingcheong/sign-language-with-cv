@@ -39,22 +39,33 @@ The model holds up to the geometric changes it saw in augmentation, but it colla
 
 | Item | Value |
 |---|---|
-| Model | YOLO-NAS-S, fine-tuned from COCO weights, 26 classes |
+| Model | YOLO-NAS-S, 26 classes, 640×640 input |
 | Data | Roboflow *American Sign Language Letters* v6 (504 train / 144 val / 72 test images) |
-| Training | 25 epochs · Adam (lr 5e-4, cosine, 3-epoch warm-up) · EMA · PPYoloE loss · 640×640 |
-| Test mAP@0.5 | **0.857** (72 held-out photos) |
-| Test mAP@0.5:0.95 | **0.779** |
+| Test mAP@0.5 | **0.966** (72 held-out photos) |
+| Test mAP@0.5:0.95 | **0.901** |
 | Recall (max 100 dets) | 0.919 |
-| Top-1 letter accuracy | 73.6 % (highest-scoring box has the right letter) |
+| Top-1 letter accuracy | **90.3 %** (highest-scoring box has the right letter) |
 | ONNX export | 12.2 M params (fused) · 49 MB · input 1×3×640×640, raw BGR 0–255 |
-| int8 (static QDQ) | **12.7 MB** · test mAP@0.5 0.859 · mAP@0.5:0.95 0.741 · used by the browser demo |
-| Latency (ONNX Runtime, 2-core CPU) | ~0.3 s / frame (much faster on a GPU or with fp16) |
+| int8 for the browser | **15.1 MB** · test mAP@0.5 0.966 · mAP@0.5:0.95 0.850 · box-regression layers kept in full precision |
+| Latency (ONNX Runtime, 2-core CPU) | fp32 ~0.38 s / frame · int8 ~0.18 s / frame |
 
 <img src="results/yolonas_per_class_ap50.png" width="720" alt="Per-letter AP@0.5">
 
 <img src="results/yolonas_predictions.jpg" width="720" alt="Sample test-set detections">
 
-**Error analysis.** 11 of the 24 letters in the test split score a perfect AP. The weakest is **N (0.25)**: all three N photos are detected in the right place but labelled **A**, because both are closed-fist shapes that differ only in where the thumb sits. I, F, U and V are the next weakest, each pairing with a near-identical handshape. The test split is small (1–5 photos per letter), so a single miss moves a letter's AP a lot. The mAP is scored with the same decoding as super-gradients' own validation (several labels per box, NMS per class), and `evaluate_onnx.py` reproduces it.
+**Training in two rounds (same model, same size and speed).**
+
+| Test split (72 photos) | v1 | **v2** | Change |
+|---|---|---|---|
+| mAP@0.5 | 0.857 | **0.966** | +0.109 |
+| mAP@0.5:0.95 | 0.779 | **0.901** | +0.122 |
+| Top-1 letter accuracy | 73.6 % | **90.3 %** | +16.7 pts |
+| Letters with perfect AP | 11 / 24 | **21 / 24** | +10 |
+
+- **v1:** fine-tuned from COCO weights for 25 epochs (Adam, lr 5e-4, cosine, EMA, default YOLO-NAS augmentation: mosaic, mixup, affine, HSV, flip).
+- **v2:** continued from v1 at a lower learning rate (AdamW, lr 2e-4) on a longer cosine schedule, with properly tuned EMA (v1's averaged over only about the last 10 steps) and early stopping on validation mAP@0.5:0.95 (it stopped around epoch 90). A 10-epoch polish on un-mosaicked images followed, but it scored no higher, so the stage-A model was kept. The checkpoint was chosen on the **validation** split only, and the test split was scored once at the end. See `notebooks/finetune_v2_colab.ipynb`, `yolo_nas_detector/train_v2.py` and `results/train_v2_report.json`. v1's metrics are kept in `results/yolonas_v1_metrics.json`.
+
+**Error analysis (v2).** 21 of the 24 letters in the test split score a perfect AP. The remaining errors are between near-identical handshapes: **I (0.51)**, **N (0.73, confused with the closed-fist A, M and S)** and **V (0.95)**. The test split is small (1–5 photos per letter), so a single miss moves a letter's AP a lot. The mAP is scored with the same decoding as super-gradients' own validation (several labels per box, NMS per class), and `evaluate_onnx.py` reproduces it: super-gradients and this script agree on v1 to three decimal places.
 
 ## How it works
 
@@ -70,7 +81,7 @@ flowchart LR
 
 ## Browser demo
 
-`web_demo/` is a static page that runs the int8 model with ONNX Runtime Web (WASM, multi-threaded). It shows boxes and the letter on a live webcam feed, types out letters you hold steady, and includes held-out test photos for visitors without a camera. The browser's pre- and post-processing matches the Python pipeline: on the sample photos it gives the same letters and the same boxes to within a few pixels. To run it locally, serve the folder with the COOP/COEP headers from `web_demo/_headers`. Any static host works (Netlify reads that file directly).
+`web_demo/` is a static page that runs the int8 v2 model (15.1 MB) with ONNX Runtime Web (WASM, multi-threaded). It shows boxes and the letter on a live webcam feed, types out letters you hold steady, and includes held-out test photos for visitors without a camera. The browser's pre- and post-processing matches the Python pipeline: on the sample photos it gives the same letters and the same boxes to within a few pixels. To run it locally, serve the folder with the COOP/COEP headers from `web_demo/_headers`. Any static host works (Netlify reads that file directly).
 
 ## Run it
 
@@ -81,10 +92,10 @@ python cnn_classifier/train_cnn.py              # optional retrain → smnist.h5
 python cnn_classifier/realtime_cnn_webcam.py --model models/smnist.h5
 python cnn_classifier/evaluate_cnn.py           # needs data/sign_mnist_test.csv
 
-# YOLO-NAS detector (models/ has the ONNX exports and yolo_nas_s_asl_v1.pth, the PyTorch weights without training state)
+# YOLO-NAS detector (models/ has the v2 ONNX exports and yolo_nas_s_asl_v2.pth, the PyTorch weights without training state)
 pip install -r requirements-detector.txt
 python yolo_nas_detector/onnx_webcam.py --model models/yolo_nas_s_asl.onnx      # ONNX Runtime only
-python yolo_nas_detector/webcam_detect.py --weights models/yolo_nas_s_asl_v1.pth  # PyTorch / super-gradients
+python yolo_nas_detector/webcam_detect.py --weights models/yolo_nas_s_asl_v2.pth  # PyTorch / super-gradients
 python yolo_nas_detector/evaluate_onnx.py --model models/yolo_nas_s_asl.onnx --data <ASL-Letters-v6 folder>
 ```
 
@@ -97,14 +108,14 @@ cnn_classifier/      train_cnn.py · realtime_cnn_webcam.py · evaluate_cnn.py
 yolo_nas_detector/   webcam_detect.py · onnx_webcam.py · export_onnx.py · evaluate_onnx.py · quantize_int8.py
 web_demo/            in-browser webcam demo (index.html, int8 model, ONNX Runtime Web)
 notebooks/           train_yolonas.ipynb
-models/              smnist.h5 · yolo_nas_s_asl_v1.pth (weights) · yolo_nas_s_asl.onnx (fp32) · yolo_nas_s_asl_int8.onnx
+models/              smnist.h5 · yolo_nas_s_asl_v2.pth (weights) · yolo_nas_s_asl_v1.pth (v2's starting point) · yolo_nas_s_asl.onnx (v2 fp32) · yolo_nas_s_asl_int8.onnx (v2 int8)
 results/             metrics JSON, confusion matrix, classification report, per-class AP
 ```
 
 ## Limitations and next steps
 
 - J and Z involve motion. A single-frame model can only learn a static snapshot of them, and the CNN dataset leaves them out.
-- The detector's test split is small (72 images, 1–5 per letter), mostly from one signer and indoor scenes. More signers, lighting and backgrounds would make the score more trustworthy. The biggest single gain would come from extra N, M and A examples, since closed-fist letters are the main source of confusion.
+- The detector's test split is small (72 images, 1–5 per letter), mostly from one signer and indoor scenes. More signers, lighting and backgrounds would make the score more trustworthy. The biggest single gain would now come from extra I, N, M and A examples, since near-identical handshapes cause the remaining errors.
 - Next: WebGPU inference for higher frame rates, a TFLite build for on-device mobile inference, and a landmark-sequence model for full words and the motion letters J and Z.
 
 ## Credits

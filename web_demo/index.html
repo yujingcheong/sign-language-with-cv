@@ -79,9 +79,9 @@
   <p class="sub">A YOLO-NAS-S detector fine-tuned on 26 American Sign Language letters, running on your own device with ONNX Runtime Web. Video never leaves your computer.
     · <a href="https://github.com/yujingcheong/sign-language-with-cv">Code &amp; results on GitHub</a></p>
   <div class="badges">
-    <span class="badge">test mAP@0.5 <b>0.86</b></span>
+    <span class="badge">test mAP@0.5 <b>0.97</b></span>
     <span class="badge">26 letters A–Z</span>
-    <span class="badge">int8 model <b>12.7 MB</b></span>
+    <span class="badge">int8 model <b>15.1 MB</b></span>
     <span class="badge" id="backend">runtime: loading…</span>
   </div>
 </header>
@@ -134,7 +134,7 @@
 </main>
 
 <footer>
-  Model: YOLO-NAS-S (super-gradients, Deci AI) fine-tuned on the public-domain <em>American Sign Language Letters</em> dataset (Roboflow Universe, David Lee) and quantized to int8.
+  Model: YOLO-NAS-S (super-gradients, Deci AI) fine-tuned on the public-domain <em>American Sign Language Letters</em> dataset (Roboflow Universe, David Lee) and quantized to int8 (test mAP@0.5 0.97 on held-out photos).
   J and Z involve motion, so they're detected from a single static pose. Accuracy drops with cluttered backgrounds, poor lighting and hands very close to or far from the camera.
   · Built by Cheong Yu Jing · <a href="https://github.com/yujingcheong/sign-language-with-cv">GitHub</a>
 </footer>
@@ -145,7 +145,7 @@
   const SIZE = 640, PAD = 114, LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
   const CONF = 0.45, IOU = 0.5;
   const HOLD_MS = 1000, HOLD_MIN_FRAMES = 2;   // hold a letter ~1 s (and at least 2 frames) to type it
-  const SAMPLES = ["A", "B", "C", "D", "G", "H", "K", "O"];
+  const SAMPLES = ["A", "B", "C", "D", "G", "O", "W", "Y"];
 
   const $ = id => document.getElementById(id);
   const video = $("video"), still = $("still"), overlay = $("overlay"), octx = overlay.getContext("2d");
@@ -163,7 +163,7 @@
   async function fetchWithProgress(url) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`model download failed (${res.status})`);
-    const total = +res.headers.get("content-length") || 12702184;
+    const total = +res.headers.get("content-length") || 15100000;
     const reader = res.body.getReader(); const chunks = []; let got = 0;
     for (;;) {
       const { done, value } = await reader.read(); if (done) break;
