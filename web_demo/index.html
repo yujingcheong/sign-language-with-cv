@@ -30,7 +30,7 @@
 
   .stage { position: relative; background: #000; border: 1px solid var(--line); border-radius: 14px;
            overflow: hidden; aspect-ratio: 4 / 3; display: grid; place-items: center; }
-  .stage video, .stage img.still { width: 100%; height: 100%; object-fit: contain; display: none; }
+  .stage video, .stage img.still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: none; }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .mirror { transform: scaleX(-1); }
   .placeholder { text-align: center; color: var(--muted); padding: 24px; }
@@ -230,7 +230,9 @@
   }
 
   // ---------- drawing ----------
+  let lastDraw = null;
   function draw(dets, w, h, mirrored) {
+    lastDraw = { dets, w, h, mirrored };
     const cw = overlay.clientWidth, ch = overlay.clientHeight, dpr = devicePixelRatio || 1;
     overlay.width = cw * dpr; overlay.height = ch * dpr; octx.setTransform(dpr, 0, 0, dpr, 0, 0);
     octx.clearRect(0, 0, cw, ch);
@@ -301,7 +303,7 @@
 
   function stopCamera() {
     running = false; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
-    video.style.display = "none"; $("camBtn").textContent = "Start camera"; octx.clearRect(0, 0, overlay.width, overlay.height);
+    video.style.display = "none"; $("camBtn").textContent = "Start camera"; octx.clearRect(0, 0, overlay.width, overlay.height); lastDraw = null;
     if (mode === "camera") { $("placeholder").style.display = ""; $("startBtn").textContent = "Start camera"; }
     mode = "idle"; $("status").textContent = "camera stopped";
   }
@@ -331,7 +333,7 @@
     b.onclick = () => runSample(s); $("samples").appendChild(b);
   }
 
-  window.addEventListener("resize", () => { if (mode !== "idle") octx.clearRect(0, 0, overlay.width, overlay.height); });
+  new ResizeObserver(() => { if (lastDraw && mode !== "idle") draw(lastDraw.dets, lastDraw.w, lastDraw.h, lastDraw.mirrored); }).observe($("stage"));
   renderWord(); init();
 })();
 </script>
