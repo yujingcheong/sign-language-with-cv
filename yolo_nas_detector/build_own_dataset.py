@@ -35,6 +35,7 @@ EXTS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".bmp"}
 ap = argparse.ArgumentParser()
 ap.add_argument("--photos", required=True)
 ap.add_argument("--orig", required=True)
+ap.add_argument("--extra", default=None, help="optional folder of public-dataset photos (extra_photos/<LETTER>/...): TRAIN only, never valid/exam")
 ap.add_argument("--out", required=True)
 ap.add_argument("--model", required=True, help="v2 fp32 ONNX, used only to draw the hand box")
 ap.add_argument("--exam_n", type=int, default=6)
@@ -73,6 +74,27 @@ def hand_box(bgr):
 
 
 summary, failures = {}, []
+
+
+def add_labelled(f, L, split, stem, tiles, counts):
+    """label one photo with the v2 hand box and write it into out/<split>; returns False if no hand was found"""
+    bgr = load(f)
+    box, score = hand_box(bgr)
+    if box is None:
+        failures.append(str(f))
+        return False
+    h, w = bgr.shape[:2]
+    x1, y1, x2, y2 = box
+    cv2.imwrite(str(out / split / "images" / f"{stem}.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    (out / split / "labels" / f"{stem}.txt").write_text(
+        f"{LETTERS.index(L)} {(x1 + x2) / 2 / w:.6f} {(y1 + y2) / 2 / h:.6f} {(x2 - x1) / w:.6f} {(y2 - y1) / h:.6f}\n")
+    counts[split] += 1
+    t = bgr.copy()
+    k = max(h, w) / 640
+    cv2.rectangle(t, (int(x1), int(y1)), (int(x2), int(y2)), (0, 220, 0), max(2, int(4 * k)))
+    tiles.append(cv2.putText(cv2.resize(t, (220, 220)), f"{L} {stem.split('_')[0][0]}{split[0]}", (6, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2))
+    return True
+
 for folder in sorted(p for p in photos.iterdir() if p.is_dir()):
     L = folder.name.strip().upper()
     if L not in LETTERS:
@@ -89,26 +111,19 @@ for folder in sorted(p for p in photos.iterdir() if p.is_dir()):
     tiles = []
     counts = {"train": 0, "valid": 0, "exam": 0}
     for f, split in zip(files, split_of):
-        bgr = load(f)
         stem = f"own_{L}_{f.stem}".replace(" ", "_")
         if split == "exam":
-            cv2.imwrite(str(out / "exam_own" / f"{stem}.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 92])
+            cv2.imwrite(str(out / "exam_own" / f"{stem}.jpg"), load(f), [cv2.IMWRITE_JPEG_QUALITY, 92])
             counts["exam"] += 1
             continue
-        box, score = hand_box(bgr)
-        if box is None:
-            failures.append(str(f))
-            continue
-        h, w = bgr.shape[:2]
-        x1, y1, x2, y2 = box
-        cv2.imwrite(str(out / split / "images" / f"{stem}.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 92])
-        (out / split / "labels" / f"{stem}.txt").write_text(
-            f"{LETTERS.index(L)} {(x1 + x2) / 2 / w:.6f} {(y1 + y2) / 2 / h:.6f} {(x2 - x1) / w:.6f} {(y2 - y1) / h:.6f}\n")
-        counts[split] += 1
-        t = bgr.copy()
-        k = max(h, w) / 640
-        cv2.rectangle(t, (int(x1), int(y1)), (int(x2), int(y2)), (0, 220, 0), max(2, int(4 * k)))
-        tiles.append(cv2.putText(cv2.resize(t, (220, 220)), f"{L} {split[0]}", (6, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2))
+        add_labelled(f, L, split, stem, tiles, counts)
+    # public-dataset photos for this letter: train only
+    if args.extra and (pathlib.Path(args.extra) / L).is_dir():
+        counts["extra_train"] = 0
+        for f in sorted(g for g in (pathlib.Path(args.extra) / L).iterdir() if g.suffix.lower() in EXTS):
+            c2 = {"train": 0}
+            if add_labelled(f, L, "train", f"extra_{L}_{f.stem}".replace(" ", "_"), tiles, c2):
+                counts["extra_train"] += 1
     summary[L] = counts
     if tiles:
         while len(tiles) % 6:
