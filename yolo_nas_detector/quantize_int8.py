@@ -8,8 +8,10 @@ from onnxruntime.quantization import quantize_static, QuantFormat, QuantType, Ca
 from onnxruntime.quantization.shape_inference import quant_pre_process
 sys.path.insert(0, "yolo_nas_detector")
 from onnx_webcam import letterbox
-SRC = "models/yolo_nas_s_asl.onnx"   # fp32 export from export_onnx.py
-VAL = "data/American-Sign-Language-Letters-6/valid/images/*.jpg"   # calibration images (validation split)
+# optional args: python quantize_int8.py [fp32.onnx] [int8_out.onnx] [calibration glob]
+SRC = sys.argv[1] if len(sys.argv) > 1 else "models/yolo_nas_s_asl.onnx"   # fp32 export from export_onnx.py
+DST = sys.argv[2] if len(sys.argv) > 2 else "models/yolo_nas_s_asl_int8.onnx"
+VAL = sys.argv[3] if len(sys.argv) > 3 else "data/American-Sign-Language-Letters-6/valid/images/*.jpg"   # calibration images (validation split)
 quant_pre_process(SRC, "models/_pre.onnx", skip_symbolic_shape=True)
 import onnx
 name = ort.InferenceSession("models/_pre.onnx").get_inputs()[0].name
@@ -21,7 +23,7 @@ class R(CalibrationDataReader):
         if p is None: return None
         img, _ = letterbox(cv2.imread(p))
         return {name: img.transpose(2, 0, 1)[None].astype(np.float32)}
-quantize_static("models/_pre.onnx", "models/yolo_nas_s_asl_int8.onnx", R(), quant_format=QuantFormat.QDQ,
+quantize_static("models/_pre.onnx", DST, R(), quant_format=QuantFormat.QDQ,
                 per_channel=True, activation_type=QuantType.QUInt8, weight_type=QuantType.QInt8,
                 calibrate_method=CalibrationMethod.MinMax, nodes_to_exclude=REG)
-import os; print("int8 MB", os.path.getsize("models/yolo_nas_s_asl_int8.onnx")/1e6)
+import os; print("int8 MB", os.path.getsize(DST)/1e6)
