@@ -54,6 +54,13 @@ def class_of(name):
 
 
 z = open_zip()
+if not any(n.lower().endswith(IMG) for n in z.namelist()):        # "Download All" = outer ZIP holding ASL_Raw_Images.zip
+    inner = [n for n in z.namelist() if n.lower().endswith(".zip") and "raw" in n.lower()]
+    if not inner:
+        sys.exit("no images and no raw-images ZIP inside: " + str(z.namelist()[:10]))
+    print("opening inner ZIP", inner[0])
+    z.extract(inner[0], "/content/_asl_hg_inner")
+    z = zipfile.ZipFile(os.path.join("/content/_asl_hg_inner", inner[0]))
 by_letter = {L: [] for L in letters}
 for n in z.namelist():
     if n.lower().endswith(IMG):
