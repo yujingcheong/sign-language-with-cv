@@ -7,7 +7,7 @@ The ZIP has one folder per class (A-Z, 0-9). Only the wanted letters are extract
 sorted file list so that several signers are covered. The ZIP is read in place with HTTP range requests when --url is given
 (falls back to a full download), or read from disk with --zip.
 
-  python fetch_extra_photos.py --zip /content/drive/MyDrive/asl_v3/ASL_Raw_Images.zip --letters NMIKOQTU --per_letter 40 --out /content/extra_photos
+  python fetch_extra_photos.py --zip /content/drive/MyDrive/asl_v3/ASL_Raw_Images.zip --letters NMIKOQTU --out /content/extra_photos
   python fetch_extra_photos.py --url <direct zip url> ...
 """
 import argparse, os, pathlib, re, subprocess, sys, zipfile
@@ -16,8 +16,13 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--zip", help="local ZIP path")
 ap.add_argument("--url", help="direct ZIP download URL")
 ap.add_argument("--letters", default="NMIKOQTU")
-ap.add_argument("--per_letter", type=int, default=40)
-ap.add_argument("--out", required=True)
+ap.add_argument("--train_signers", default="1-7", help="signers whose photos are used for TRAINING, e.g. 1-7")
+ap.add_argument("--valid_signers", default="8")
+ap.add_argument("--exam_signers", default="9,10", help="signers never trained on: the held-out EXAM")
+ap.add_argument("--train_per_signer", type=int, default=6)
+ap.add_argument("--valid_per_signer", type=int, default=4)
+ap.add_argument("--exam_per_signer", type=int, default=10)
+ap.add_argument("--out", required=True, help="train photos go to <out>/<LETTER>/; valid to <out>_valid/<LETTER>/; exam to <out>_exam/ (flat)")
 args = ap.parse_args()
 
 IMG = (".jpg", ".jpeg", ".png", ".webp")
@@ -68,15 +73,43 @@ for n in z.namelist():
         if L in letters:
             by_letter[L].append(n)
 
-out = pathlib.Path(args.out)
+def signers(spec):
+    r = set()
+    for part in spec.split(","):
+        if "-" in part:
+            lo, hi = part.split("-"); r |= set(range(int(lo), int(hi) + 1))
+        elif part.strip():
+            r.add(int(part))
+    return r
+
+
+def signer_of(name):
+    m = re.search(r"(?:^|/)P(\d+)_", name)
+    return int(m.group(1)) if m else None
+
+
+groups = [("train", signers(args.train_signers), args.train_per_signer, pathlib.Path(args.out)),
+          ("valid", signers(args.valid_signers), args.valid_per_signer, pathlib.Path(args.out + "_valid")),
+          ("exam", signers(args.exam_signers), args.exam_per_signer, pathlib.Path(args.out + "_exam"))]
+assert not (groups[0][1] & groups[1][1] or groups[0][1] & groups[2][1] or groups[1][1] & groups[2][1]), "signer sets overlap"
 for L in sorted(letters):
-    names = sorted(by_letter[L])
+    names = by_letter[L]
     if not names:
         print(f"{L}: NOTHING FOUND (folder naming differs?) - sample entry:", z.namelist()[:3])
         continue
-    k = min(args.per_letter, len(names))
-    pick = [names[int(i * len(names) / k)] for i in range(k)]
-    (out / L).mkdir(parents=True, exist_ok=True)
-    for n in pick:
-        (out / L / ("hg_" + re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(n)))).write_bytes(z.read(n))
-    print(f"{L}: {len(names)} in zip, took {k}")
+    line = []
+    for gname, sset, per, dest in groups:
+        n_got = 0
+        for sg in sorted(sset):
+            mine = sorted(n for n in names if signer_of(n) == sg)
+            k = min(per, len(mine))
+            for n in [mine[int(i * len(mine) / k)] for i in range(k)]:
+                if gname == "exam":
+                    target = dest / f"hg_{L}_P{sg}_{pathlib.Path(n).stem.split('_')[-1]}.jpg"     # hg_<LETTER>_...: true letter = 2nd field
+                else:
+                    target = dest / L / f"hg_P{sg}_{os.path.basename(n)}"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(z.read(n))
+                n_got += 1
+        line.append(f"{gname} {n_got}")
+    print(f"{L}: {len(names)} in zip ->", ", ".join(line))

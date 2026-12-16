@@ -33,8 +33,10 @@ except Exception:
 EXTS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".bmp"}
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--photos", required=True)
+ap.add_argument("--photos", default=None, help="optional: own photos, one folder per letter (split first->train, next 4->valid, last 6->exam)")
 ap.add_argument("--orig", required=True)
+ap.add_argument("--extra_valid", default=None, help="public photos of held-in signers used for VALID (labelled with v2 boxes)")
+ap.add_argument("--extra_exam", default=None, help="flat folder of public photos of held-out signers: copied unlabelled into exam_own (names hg_<LETTER>_...)")
 ap.add_argument("--extra", default=None, help="optional folder of public-dataset photos (extra_photos/<LETTER>/...): TRAIN only, never valid/exam")
 ap.add_argument("--out", required=True)
 ap.add_argument("--model", required=True, help="v2 fp32 ONNX, used only to draw the hand box")
@@ -43,7 +45,8 @@ ap.add_argument("--val_n", type=int, default=4)
 ap.add_argument("--max_side", type=int, default=640)
 args = ap.parse_args()
 
-photos, orig, out = pathlib.Path(args.photos), pathlib.Path(args.orig), pathlib.Path(args.out)
+photos = pathlib.Path(args.photos) if args.photos else None
+orig, out = pathlib.Path(args.orig), pathlib.Path(args.out)
 if out.exists():
     shutil.rmtree(out)
 for s in ("train", "valid"):
@@ -95,18 +98,30 @@ def add_labelled(f, L, split, stem, tiles, counts):
     tiles.append(cv2.putText(cv2.resize(t, (220, 220)), f"{L} {stem.split('_')[0][0]}{split[0]}", (6, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2))
     return True
 
-for folder in sorted(p for p in photos.iterdir() if p.is_dir()):
-    L = folder.name.strip().upper()
-    if L not in LETTERS:
-        print(f"skip folder '{folder.name}' (not a letter A-Z)")
-        continue
-    files = sorted(f for f in folder.iterdir() if f.suffix.lower() in EXTS)
+own = {}
+if photos and photos.is_dir():
+    for folder in sorted(p for p in photos.iterdir() if p.is_dir()):
+        L = folder.name.strip().upper()
+        if L in LETTERS:
+            own[L] = sorted(f for f in folder.iterdir() if f.suffix.lower() in EXTS)
+        else:
+            print(f"skip folder '{folder.name}' (not a letter A-Z)")
+
+
+def sub(root, L):
+    d = pathlib.Path(root) / L if root else None
+    return sorted(g for g in d.iterdir() if g.suffix.lower() in EXTS) if d and d.is_dir() else []
+
+
+letters_here = sorted(set(own) | {L for L in LETTERS if sub(args.extra, L) or sub(args.extra_valid, L)})
+for L in letters_here:
+    files = own.get(L, [])
     n = len(files)
-    exam = args.exam_n if n >= 14 else max(1, n // 4)
-    val = args.val_n if n >= 14 else max(1, n // 4)
+    exam = args.exam_n if n >= 14 else max(1, n // 4) if n else 0
+    val = args.val_n if n >= 14 else max(1, n // 4) if n else 0
     n_train = max(0, n - exam - val)
-    if n < 14:
-        print(f"WARNING {L}: only {n} photos (aim for 26) - splitting {n_train}/{val}/{exam}")
+    if 0 < n < 14:
+        print(f"WARNING {L}: only {n} own photos - splitting {n_train}/{val}/{exam}")
     split_of = ["train"] * n_train + ["valid"] * val + ["exam"] * exam
     tiles = []
     counts = {"train": 0, "valid": 0, "exam": 0}
@@ -117,13 +132,13 @@ for folder in sorted(p for p in photos.iterdir() if p.is_dir()):
             counts["exam"] += 1
             continue
         add_labelled(f, L, split, stem, tiles, counts)
-    # public-dataset photos for this letter: train only
-    if args.extra and (pathlib.Path(args.extra) / L).is_dir():
-        counts["extra_train"] = 0
-        for f in sorted(g for g in (pathlib.Path(args.extra) / L).iterdir() if g.suffix.lower() in EXTS):
-            c2 = {"train": 0}
-            if add_labelled(f, L, "train", f"extra_{L}_{f.stem}".replace(" ", "_"), tiles, c2):
-                counts["extra_train"] += 1
+    # public-dataset photos for this letter: train signers -> train, held-in valid signer -> valid
+    for root, split, key in ((args.extra, "train", "extra_train"), (args.extra_valid, "valid", "extra_valid")):
+        counts[key] = 0
+        for f in sub(root, L):
+            c2 = {"train": 0, "valid": 0}
+            if add_labelled(f, L, split, f"extra_{L}_{f.stem}".replace(" ", "_"), tiles, c2):
+                counts[key] += 1
     summary[L] = counts
     if tiles:
         while len(tiles) % 6:
@@ -131,7 +146,14 @@ for folder in sorted(p for p in photos.iterdir() if p.is_dir()):
         grid = np.vstack([np.hstack(tiles[i:i + 6]) for i in range(0, len(tiles), 6)])
         cv2.imwrite(str(out / "contact_sheets" / f"{L}.jpg"), grid, [cv2.IMWRITE_JPEG_QUALITY, 85])
 
-report = {"per_letter": summary, "no_hand_found": failures,
+n_exam_pub = 0
+if args.extra_exam and pathlib.Path(args.extra_exam).is_dir():
+    for f in sorted(pathlib.Path(args.extra_exam).iterdir()):
+        if f.suffix.lower() in EXTS:
+            shutil.copy(f, out / "exam_own" / f.name)
+            n_exam_pub += 1
+
+report = {"exam_images": len(list((out / "exam_own").iterdir())), "per_letter": summary, "no_hand_found": failures,
           "train_images": len(list((out / "train" / "images").iterdir())),
           "valid_images": len(list((out / "valid" / "images").iterdir()))}
 (out / "build_report.json").write_text(json.dumps(report, indent=1))
