@@ -1,0 +1,32 @@
+{
+ "description": "Top-1 letter accuracy on 160 ASL-HG photos (20 per letter, 8 letters) of signers P9 and P10, who were never used for training or validation. Same photo style as the training photos, not a webcam test. fp32 models.",
+ "v2": {
+  "top1": 0.7,
+  "n": 160,
+  "per_letter": {
+   "I": "20/20",
+   "K": "19/20",
+   "M": "3/20",
+   "N": "0/20",
+   "O": "20/20",
+   "Q": "20/20",
+   "T": "10/20",
+   "U": "20/20"
+  },
+  "main_errors": "N->J (20), M->S/J/O/E (17), T->A (10), K->V (1)"
+ },
+ "v3": {
+  "top1": 1.0,
+  "n": 160,
+  "per_letter": {
+   "I": "20/20",
+   "K": "20/20",
+   "M": "20/20",
+   "N": "20/20",
+   "O": "20/20",
+   "Q": "20/20",
+   "T": "20/20",
+   "U": "20/20"
+  }
+ }
+}

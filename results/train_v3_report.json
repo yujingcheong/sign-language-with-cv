@@ -1,0 +1,26 @@
+{
+ "v2": {
+  "mAP@0.50:0.95 (val, original val + new val photos)": 0.8810717463493347,
+  "mAP@0.50": 0.9334644675254822
+ },
+ "stageA": {
+  "mAP@0.50:0.95": 0.9131445288658142,
+  "mAP@0.50": 0.9705846309661865
+ },
+ "stageB": {
+  "mAP@0.50:0.95": 0.9122642278671265,
+  "mAP@0.50": 0.9684648513793945
+ },
+ "winner": "stageA",
+ "minutes": 81.1,
+ "data": {
+  "train_images": 840,
+  "valid_images": 176,
+  "public_photos_added_per_letter": {
+   "train (signers P1-P7)": 42,
+   "valid (signer P8)": 4
+  },
+  "letters": "N M I K O Q T U",
+  "source": "ASL-HG, Mendeley Data, CC BY 4.0, doi:10.17632/j4y5w2c8w9.1"
+ }
+}
